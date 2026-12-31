@@ -28,12 +28,13 @@ build:
 # curl will parse --user to "Authorization: Basic <token>" header
 mongo-admin-get-token:
 	@curl --request POST \
-	  --url https://cloud.mongodb.com/api/oauth/token \
-	  --user "$${MONGO_ADMIN_API_ID}:$${MONGO_ADMIN_API_SK}" \
-	  --header "Content-Type: application/x-www-form-urlencoded" \
-	  --header 'cache-control: no-cache' \
-	  --data "grant_type=client_credentials" \
-	 | jq '.access_token' > token.txt
+		--url https://cloud.mongodb.com/api/oauth/token \
+		--user "$${MONGO_ADMIN_API_ID}:$${MONGO_ADMIN_API_SK}" \
+		--header "Content-Type: application/x-www-form-urlencoded" \
+		--header 'cache-control: no-cache' \
+		--header "Accept: application/json" \
+		--data "grant_type=client_credentials" \
+	| jq -r '.access_token' > token.txt
 
 # sed -n '1p' token.txt | tr -d \"
 # 	read first line from token.txt, then remove all double quote from it
@@ -44,7 +45,7 @@ mongo-admin-get-token:
 # 	-v+6H: add 6 hours to now
 mongo-admin-set-ip:
 	@curl --include --header "Authorization: Bearer $$(sed -n '1p' token.txt | tr -d \")" \
-		--header "Accept: application/vnd.atlas.2025-03-12+json" \
+		--header "Accept: application/vnd.atlas.2026-12-09+json" \
 		--header "Content-Type: application/json" \
 		-X POST "https://cloud.mongodb.com/api/atlas/v2/groups/68396791152d7a5a27e060b1/accessList" \
 		-d '[ \

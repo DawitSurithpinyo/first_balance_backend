@@ -83,16 +83,6 @@ jobs:
     env:
       CLOUDSDK_CORE_DISABLE_PROMPTS: '1' 
       # prevent interactive commands on gcloud CLI or some underlying commands that can mess up the flow
-
-      ENV: ${{ secrets.ENV }}
-      PROD_CLIENT_SECRETS_FILE: ${{ secrets.PROD_CLIENT_SECRETS_FILE }}
-      PROD_CLIENT_ID: ${{ secrets.PROD_CLIENT_ID }}
-      PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
-      PROD_REDIS_HOST: ${{ secrets.PROD_REDIS_HOST }}
-      PROD_REDIS_USER: ${{ secrets.PROD_REDIS_USER }}
-      PROD_REDIS_PASS: ${{ secrets.PROD_REDIS_PASS }}
-      PROD_REDIS_PORT: ${{ secrets.PROD_REDIS_PORT }}
-      PROD_FLASK_SECRET_KEY: ${{ secrets.PROD_FLASK_SECRET_KEY }}
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -114,26 +104,41 @@ jobs:
           project_id: ${{ vars.GCP_PROJECT_ID }}
 
       - name: SSH and restart with latest image
+        env:
+          ENV: ${{ secrets.ENV }}
+          PROD_CLIENT_SECRETS_FILE: ${{ secrets.PROD_CLIENT_SECRETS_FILE }}
+          PROD_CLIENT_ID: ${{ secrets.PROD_CLIENT_ID }}
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PROD_REDIS_HOST: ${{ secrets.PROD_REDIS_HOST }}
+          PROD_REDIS_USER: ${{ secrets.PROD_REDIS_USER }}
+          PROD_REDIS_PASS: ${{ secrets.PROD_REDIS_PASS }}
+          PROD_REDIS_PORT: ${{ secrets.PROD_REDIS_PORT }}
+          PROD_FLASK_SECRET_KEY: ${{ secrets.PROD_FLASK_SECRET_KEY }}
         run: |
-          read -r -d '' SCRIPT <<EOF || true
-          ENV=$ENV
-          PROD_CLIENT_SECRETS_FILE=$PROD_CLIENT_SECRETS_FILE
-          PROD_CLIENT_ID=$PROD_CLIENT_ID
-          PROD_DATABASE_URL=$PROD_DATABASE_URL
-          PROD_REDIS_HOST=$PROD_REDIS_HOST
-          PROD_REDIS_USER=$PROD_REDIS_USER
-          PROD_REDIS_PASS=$PROD_REDIS_PASS
-          PROD_REDIS_PORT=$PROD_REDIS_PORT
-          PROD_FLASK_SECRET_KEY=$PROD_FLASK_SECRET_KEY
-
-          cd /srv/app
-          docker compose pull back
-          docker compose up -d back
-          EOF
-
-          gcloud compute ssh "${{ vars.GCP_VM_NAME }}" \
-            --zone="${{ vars.GCP_VM_ZONE }}" \
-            --command="$SCRIPT"
+          printf '%s\n' \
+            "ENV=$ENV" \
+            "PROD_CLIENT_SECRETS_FILE=$PROD_CLIENT_SECRETS_FILE" \
+            "PROD_CLIENT_ID=$PROD_CLIENT_ID" \
+            "PROD_DATABASE_URL=$PROD_DATABASE_URL" \
+            "PROD_REDIS_HOST=$PROD_REDIS_HOST" \
+            "PROD_REDIS_USER=$PROD_REDIS_USER" \
+            "PROD_REDIS_PASS=$PROD_REDIS_PASS" \
+            "PROD_REDIS_PORT=$PROD_REDIS_PORT" \
+            "PROD_FLASK_SECRET_KEY=$PROD_FLASK_SECRET_KEY" \
+          | gcloud compute ssh "${{ vars.GCP_VM_NAME }}" \
+              --zone="${{ vars.GCP_VM_ZONE }}" \
+              --command='set -e
+                cd /srv/app
+                cat > .env.new
+                grep -q "^PROD_FLASK_SECRET_KEY=." .env.new
+                mv .env.new .env
+                docker compose pull back
+                docker compose up -d back'
+        
+        # `set -e` makes the shell fail if any commands exit with non-zero status
+        # `^ cat > .env.new` receives the secrets from the pipe through stdin, so the secret values don't leak 
+        # (unlike expanding secrets on a heredoc and sending the whole thing through gcloud command: text in arguments e.g., --command becomes part of a process's command line, which can appear in `ps` on the VM and in some debug or audit logs)
+        # `grep -q "^PROD_FLASK_SECRET_KEY=." .env.new` checks that the last line is placed, if not it will error and `set -e` will stop the shell
 
   # deploy:
   #   needs: build_and_release
